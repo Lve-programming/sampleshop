@@ -21,7 +21,7 @@ class UpdateCustomerRequest extends FormRequest
             'phone_number' => [
                 'required',
                 'string',
-                'max:12',
+                'max:11',
                 Rule::unique('customers', 'phone_number')->ignore($customer),
             ],
 
