@@ -13,10 +13,7 @@ class Product extends Model
         'count',
         'is_active',
     ];
-    public function category()
-    {
-        return $this->belongsTo(Category::class);
-    }
+   
 
     public function orderItems()
     {
@@ -24,6 +21,11 @@ class Product extends Model
     }
     public function categories()
     {
-        return $this->belongsToMany(Category::class, 'product_categories');
+        return $this->belongsToMany(
+            Category::class,
+            'products_categories',
+            'product_id',
+            'category_id'
+        );
     }
 }
