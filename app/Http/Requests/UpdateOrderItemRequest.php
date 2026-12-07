@@ -14,11 +14,7 @@ class UpdateOrderItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'order_id' => 'sometimes|required|integer|exists:orders,id',
-            'product_id' => 'sometimes|required|integer|exists:products,id',
-            'pro_name' => 'sometimes|required|string|max:255',
-            'quantity' => 'sometimes|required|integer|min:1',
-            'price' => 'sometimes|required|numeric|min:0',
+            'quantity' => 'required|integer|min:1',
         ];
     }
 }
