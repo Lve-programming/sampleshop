@@ -67,4 +67,11 @@ class CustomerAuthController extends Controller
             'message' => 'خروج با موفقیت انجام شد.'
         ]);
     }
+
+    public function profile(Request $request)
+    {
+        return response()->json([
+            'customer' => $request->user(),
+        ]);
+    }
 }

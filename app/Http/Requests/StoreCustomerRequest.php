@@ -17,7 +17,6 @@ class StoreCustomerRequest extends FormRequest
             'phone_number' => 'required|string|max:11|unique:customers,phone_number',
             'password' => 'required|string|min:8',
             'adress' => 'nullable|string|max:255',
-            'is_active' => 'required|boolean',
         ];
     }
 }

@@ -27,7 +27,6 @@ class UpdateCustomerRequest extends FormRequest
 
             'password' => 'nullable|string|min:8',
             'adress' => 'nullable|string|max:255',
-            'is_active' => 'required|boolean',
         ];
     }
 }

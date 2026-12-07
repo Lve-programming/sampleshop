@@ -6,15 +6,21 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateOrderRequest;
+use App\Http\Resources\OrderResource;
+use Illuminate\Http\Request;
+
 
 class OrderController extends Controller
 {
     // نمایش لیست سفارش‌ها
-    public function index()
+    public function index(Request $request)
     {
-        $orders = Order::with(['customer', 'orderItems'])->get();
+        $orders = Order::where(
+            'customer_id',
+            $request->user()->id
+        )->get();
 
-        return response()->json($orders);
+        return OrderResource::collection($orders);
     }
 
     // ثبت سفارش جدید
@@ -31,11 +37,15 @@ class OrderController extends Controller
     }
 
     // نمایش یک سفارش
-    public function show(Order $order)
+    public function show(Request $request, Order $order)
     {
-        return response()->json(
-            $order->load(['customer', 'orderItems'])
-        );
+        if ($order->customer_id !== $request->user()->id) {
+            return response()->json([
+                'message' => 'شما اجازه دسترسی به این سفارش را ندارید.'
+            ], 403);
+        }
+
+        return new OrderResource($order);
     }
 
     // ویرایش سفارش
