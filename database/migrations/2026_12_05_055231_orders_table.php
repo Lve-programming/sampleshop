@@ -13,24 +13,30 @@ return new class extends Migration
     {
         Schema::create('orders', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('customer_id')
-            ->references('id')
-                ->on('customers')
-                ->constrained()
+
+            $table->foreignId('user_id')
+                ->constrained('users')
                 ->cascadeOnDelete()
-                ->onUpdate('cascade');
+                ->cascadeOnUpdate();
+
             $table->bigInteger('total_price');
-            $table->enum('status',['pending','paid','processing'
-            ,'shipped','delivered','cancelled','refunded']);
+
+            $table->enum('status', [
+                'pending',
+                'paid',
+                'processing',
+                'shipped',
+                'delivered',
+                'cancelled',
+                'refunded'
+            ]);
+
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        //
+        Schema::dropIfExists('orders');
     }
 };

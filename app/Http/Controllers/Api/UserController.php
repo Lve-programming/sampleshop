@@ -3,47 +3,72 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\StoreUserRequest;
+use App\Http\Requests\UpdateUserRequest;
+use App\Models\User;
 
 class UserController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index()
     {
-        //
+        $users = User::with('roles')->get();
+
+        return response()->json($users);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function store(StoreUserRequest $request)
     {
-        //
+        $validated = $request->validated();
+
+        $user = User::create([
+            'full_name' => $validated['full_name'],
+            'phone_number' => $validated['phone_number'],
+            'password' => $validated['password'],
+            'is_active' => $validated['is_active'] ?? true,
+        ]);
+
+        $user->roles()->sync($validated['roles']);
+
+        return response()->json([
+            'message' => 'کاربر با موفقیت ایجاد شد.',
+            'user' => $user->load('roles'),
+        ], 201);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    public function show(User $user)
     {
-        //
+        return response()->json($user->load('roles'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
+    public function update(UpdateUserRequest $request, User $user)
     {
-        //
+        $validated = $request->validated();
+
+        $userData = collect($validated)->only([
+            'full_name',
+            'phone_number',
+            'password',
+            'is_active',
+        ])->filter(fn($value) => $value !== null)->all();
+
+        $user->update($userData);
+
+        if (isset($validated['roles'])) {
+            $user->roles()->sync($validated['roles']);
+        }
+
+        return response()->json([
+            'message' => 'اطلاعات کاربر با موفقیت ویرایش شد.',
+            'user' => $user->load('roles'),
+        ]);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function destroy(User $user)
     {
-        //
+        $user->delete();
+
+        return response()->json([
+            'message' => 'کاربر با موفقیت حذف شد.',
+        ]);
     }
 }

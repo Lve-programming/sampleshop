@@ -11,13 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('customers',function(Blueprint $table){
+        Schema::create('roles', function (Blueprint $table) {
             $table->id();
-            $table->string('full_name');
-            $table->string('phone_number')->unique();
-            $table->string('password');
-            $table->text('adress');
-            $table->boolean('is_active');
+            $table->string('name')->unique();
+            $table->string('title');
             $table->timestamps();
         });
     }
@@ -27,6 +24,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        //
+        Schema::dropIfExists('roles');
     }
 };

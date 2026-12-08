@@ -8,17 +8,29 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateOrderRequest;
 use App\Http\Resources\OrderResource;
 use Illuminate\Http\Request;
-
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class OrderController extends Controller
 {
+
     // نمایش لیست سفارش‌ها
+    use AuthorizesRequests;
+
     public function index(Request $request)
     {
-        $orders = Order::where(
-            'customer_id',
-            $request->user()->id
-        )->get();
+        $this->authorize('viewAny', Order::class);
+
+        $user = $request->user();
+
+        // مدیر تمام سفارش‌ها را مشاهده می‌کند
+        if ($user->roles()->where('name', 'admin')->exists()) {
+            $orders = Order::with('orderItems')->get();
+        } else {
+            // مشتری فقط سفارش‌های خودش را می‌بیند
+            $orders = Order::where('user_id', $user->id)
+                ->with('orderItems')
+                ->get();
+        }
 
         return OrderResource::collection($orders);
     }
@@ -26,26 +38,28 @@ class OrderController extends Controller
     // ثبت سفارش جدید
     public function store(StoreOrderRequest $request)
     {
+        $this->authorize('create', Order::class);
+
         $validated = $request->validated();
 
-        $order = Order::create($validated);
+        // کاربر نمی‌تواند سفارش را به نام کاربر دیگری ثبت کند
+        unset($validated['user_id']);
+        $order = $request->user()->orders()->create($validated);
 
         return response()->json(
-            $order->load(['customer', 'orderItems']),
+            $order->load(['user', 'orderItems']),
             201
         );
     }
 
     // نمایش یک سفارش
-    public function show(Request $request, Order $order)
+    public function show(Order $order)
     {
-        if ($order->customer_id !== $request->user()->id) {
-            return response()->json([
-                'message' => 'شما اجازه دسترسی به این سفارش را ندارید.'
-            ], 403);
-        }
+        $this->authorize('view', $order);
 
-        return new OrderResource($order);
+        return new OrderResource(
+            $order->load(['user', 'orderItems'])
+        );
     }
 
     // ویرایش سفارش
@@ -53,18 +67,24 @@ class OrderController extends Controller
         UpdateOrderRequest $request,
         Order $order
     ) {
+        $this->authorize('update', $order);
+
         $validated = $request->validated();
+
+        unset($validated['user_id'], $validated['customer_id']);
 
         $order->update($validated);
 
         return response()->json(
-            $order->load(['customer', 'orderItems'])
+            $order->load(['user', 'orderItems'])
         );
     }
 
     // حذف سفارش
     public function destroy(Order $order)
     {
+        $this->authorize('delete', $order);
+
         $order->delete();
 
         return response()->json([

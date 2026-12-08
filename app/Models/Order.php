@@ -14,11 +14,10 @@ class Order extends Model
         'status',
     ];
 
-    public function customer(): BelongsTo
+    public function user()
     {
-        return $this->belongsTo(Customer::class, 'customer_id');
+        return $this->belongsTo(User::class);
     }
-
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'order_id');

@@ -6,31 +6,30 @@ use App\Http\Controllers\Controller;
 use App\Models\OrderItem;
 use App\Models\Order;
 use App\Models\Product;
-use App\Models\Customer;
 use App\Http\Requests\StoreOrderItemRequest;
 use App\Http\Requests\UpdateOrderItemRequest;
 use Illuminate\Http\Request;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class OrderItemController extends Controller
 {
-    // نمایش اقلام سفارش‌های مشتری
+    use AuthorizesRequests;
+
+    // نمایش اقلام سفارش‌ها
     public function index(Request $request)
     {
-        $customer = $request->user();
+        $user = $request->user();
 
-        if (!$customer instanceof Customer) {
-            return response()->json([
-                'message' => 'شما اجازه دسترسی ندارید.'
-            ], 403);
+        $query = OrderItem::with(['order', 'product']);
+
+        // مدیر تمام اقلام سفارش‌ها را می‌بیند
+        if (!$user->roles()->where('name', 'admin')->exists()) {
+            $query->whereHas('order', function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+            });
         }
 
-        $orderItems = OrderItem::with(['order', 'product'])
-            ->whereHas('order', function ($query) use ($customer) {
-                $query->where('customer_id', $customer->id);
-            })
-            ->get();
-
-        return response()->json($orderItems);
+        return response()->json($query->get());
     }
 
     // ثبت قلم سفارش
@@ -38,16 +37,7 @@ class OrderItemController extends Controller
         StoreOrderItemRequest $request,
         Order $order
     ) {
-        $customer = $request->user();
-
-        if (
-            !$customer instanceof Customer ||
-            $order->customer_id != $customer->id
-        ) {
-            return response()->json([
-                'message' => 'شما اجازه افزودن محصول به این سفارش را ندارید.'
-            ], 403);
-        }
+        $this->authorize('manageItems', $order);
 
         $validated = $request->validated();
 
@@ -65,18 +55,9 @@ class OrderItemController extends Controller
     }
 
     // نمایش یک قلم سفارش
-    public function show(Request $request, OrderItem $orderItem)
+    public function show(OrderItem $orderItem)
     {
-        $customer = $request->user();
-
-        if (
-            !$customer instanceof Customer ||
-            $orderItem->order->customer_id != $customer->id
-        ) {
-            return response()->json([
-                'message' => 'شما اجازه دسترسی به این قلم سفارش را ندارید.'
-            ], 403);
-        }
+        $this->authorize('manageItems', $orderItem->order);
 
         return response()->json(
             $orderItem->load(['order', 'product'])
@@ -88,16 +69,7 @@ class OrderItemController extends Controller
         UpdateOrderItemRequest $request,
         OrderItem $orderItem
     ) {
-        $customer = $request->user();
-
-        if (
-            !$customer instanceof Customer ||
-            $orderItem->order->customer_id != $customer->id
-        ) {
-            return response()->json([
-                'message' => 'شما اجازه ویرایش این قلم سفارش را ندارید.'
-            ], 403);
-        }
+        $this->authorize('manageItems', $orderItem->order);
 
         $validated = $request->validated();
 
@@ -111,20 +83,9 @@ class OrderItemController extends Controller
     }
 
     // حذف قلم سفارش
-    public function destroy(
-        Request $request,
-        OrderItem $orderItem
-    ) {
-        $customer = $request->user();
-
-        if (
-            !$customer instanceof Customer ||
-            $orderItem->order->customer_id != $customer->id
-        ) {
-            return response()->json([
-                'message' => 'شما اجازه حذف این قلم سفارش را ندارید.'
-            ], 403);
-        }
+    public function destroy(OrderItem $orderItem)
+    {
+        $this->authorize('manageItems', $orderItem->order);
 
         $orderItem->delete();
 
