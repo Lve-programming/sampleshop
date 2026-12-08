@@ -14,9 +14,8 @@ class StoreOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'customer_id' => 'required|integer|exists:customers,id',
-            'total_price' => 'required|numeric|min:0',
-            'status' => 'required|string|max:50',
+            'product_id' => 'required|integer|exists:products,id',
+            'quantity' => 'required|integer|min:1',
         ];
     }
 }

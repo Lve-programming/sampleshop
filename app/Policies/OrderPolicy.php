@@ -31,7 +31,8 @@ class OrderPolicy
 
     public function delete(User $user, Order $order): bool
     {
-        return $user->roles()->where('name', 'admin')->exists();
+        return $user->id === $order->user_id
+            || $user->roles()->where('name', 'admin')->exists();
     }
 
     public function manageItems(User $user, Order $order): bool

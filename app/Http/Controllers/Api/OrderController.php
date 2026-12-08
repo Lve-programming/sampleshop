@@ -7,8 +7,10 @@ use App\Models\Order;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateOrderRequest;
 use App\Http\Resources\OrderResource;
+use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
@@ -35,23 +37,55 @@ class OrderController extends Controller
         return OrderResource::collection($orders);
     }
 
+
     // ثبت سفارش جدید
-    public function store(StoreOrderRequest $request)
+      public function store(StoreOrderRequest $request)
     {
         $this->authorize('create', Order::class);
 
         $validated = $request->validated();
 
-        // کاربر نمی‌تواند سفارش را به نام کاربر دیگری ثبت کند
-        unset($validated['user_id']);
-        $order = $request->user()->orders()->create($validated);
+        $order = DB::transaction(function () use ($request, $validated) {
 
-        return response()->json(
-            $order->load(['user', 'orderItems']),
-            201
-        );
+            $product = Product::where('is_active', true)
+                ->lockForUpdate()
+                ->findOrFail($validated['product_id']);
+
+            if ($product->count < $validated['quantity']) {
+                return null;
+            }
+
+            $order = $request->user()->orders()->create([
+                'total_price' => 0,
+                'status' => 'pending',
+            ]);
+
+            $order->orderItems()->create([
+                'product_id' => $product->id,
+                'pro_name' => $product->pro_name,
+                'quantity' => $validated['quantity'],
+                'price' => $product->price,
+            ]);
+
+            $order->update([
+                'total_price' => $order->orderItems()
+                    ->sum(DB::raw('quantity * price')),
+            ]);
+
+            return $order;
+        });
+
+        if (!$order) {
+            return response()->json([
+                'message' => 'موجودی محصول کافی نیست.'
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'سفارش با موفقیت ثبت شد.',
+            'data' => $order->load(['user', 'orderItems.product']),
+        ], 201);
     }
-
     // نمایش یک سفارش
     public function show(Order $order)
     {

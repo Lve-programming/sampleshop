@@ -10,6 +10,7 @@ use App\Http\Requests\StoreOrderItemRequest;
 use App\Http\Requests\UpdateOrderItemRequest;
 use Illuminate\Http\Request;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
 
 class OrderItemController extends Controller
 {
@@ -41,17 +42,32 @@ class OrderItemController extends Controller
 
         $validated = $request->validated();
 
-        $product = Product::findOrFail($validated['product_id']);
+        $product = Product::where('is_active', true)
+            ->lockForUpdate()
+            ->findOrFail($validated['product_id']);
 
-        $orderItem = OrderItem::create([
-            'order_id' => $order->id,
+        if ($product->count < $validated['quantity']) {
+            return response()->json([
+                'message' => 'موجودی محصول کافی نیست.'
+            ], 422);
+        }
+
+        $orderItem = $order->orderItems()->create([
             'product_id' => $product->id,
             'pro_name' => $product->pro_name,
             'quantity' => $validated['quantity'],
             'price' => $product->price,
         ]);
 
-        return response()->json($orderItem, 201);
+        $order->update([
+            'total_price' => $order->orderItems()
+                ->sum(DB::raw('quantity * price')),
+        ]);
+
+        return response()->json([
+            'order_item' => $orderItem,
+            'total_price' => $order->fresh()->total_price,
+        ], 201);
     }
 
     // نمایش یک قلم سفارش
@@ -65,10 +81,8 @@ class OrderItemController extends Controller
     }
 
     // ویرایش قلم سفارش
-    public function update(
-        UpdateOrderItemRequest $request,
-        OrderItem $orderItem
-    ) {
+    public function update(UpdateOrderItemRequest $request, OrderItem $orderItem)
+    {
         $this->authorize('manageItems', $orderItem->order);
 
         $validated = $request->validated();
@@ -77,20 +91,35 @@ class OrderItemController extends Controller
             'quantity' => $validated['quantity'],
         ]);
 
-        return response()->json(
-            $orderItem->load(['order', 'product'])
-        );
-    }
+        $order = $orderItem->order;
 
+        $order->update([
+            'total_price' => $order->orderItems()
+                ->sum(DB::raw('quantity * price')),
+        ]);
+
+        return response()->json([
+            'message' => 'قلم سفارش با موفقیت ویرایش شد.',
+            'data' => $order->load('orderItems'),
+        ]);
+    }
     // حذف قلم سفارش
     public function destroy(OrderItem $orderItem)
     {
         $this->authorize('manageItems', $orderItem->order);
 
+        $order = $orderItem->order;
+
         $orderItem->delete();
 
+        $order->update([
+            'total_price' => $order->orderItems()
+                ->sum(DB::raw('quantity * price')),
+        ]);
+
         return response()->json([
-            'message' => 'موردی از سفارش با موفقیت حذف شد.'
+            'message' => 'قلم سفارش با موفقیت حذف شد.',
+            'total_price' => $order->fresh()->total_price,
         ]);
     }
 }

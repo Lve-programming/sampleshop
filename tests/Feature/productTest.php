@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use Tests\TestCase;
+use App\Models\User;
+use App\Models\Role;
 use App\Models\Product;
 use App\Models\Category;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,7 +13,56 @@ class ProductTest extends TestCase
 {
     use RefreshDatabase;
 
-    // ایجاد دسته بندی برای استفاده در تست ها
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Role::firstOrCreate(
+            ['name' => 'customer'],
+            ['title' => 'مشتری']
+        );
+
+        Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['title' => 'مدیر']
+        );
+    }
+
+    // ایجاد مشتری
+    private function createCustomer(): User
+    {
+        $user = User::create([
+            'full_name' => 'احمد احمدی',
+            'phone_number' => '09' . fake()->unique()->numerify('#########'),
+            'password' => 'password123',
+            'is_active' => true,
+        ]);
+
+        $user->roles()->attach(
+            Role::where('name', 'customer')->first()
+        );
+
+        return $user;
+    }
+
+    // ایجاد مدیر
+    private function createAdmin(): User
+    {
+        $user = User::create([
+            'full_name' => 'مدیر سیستم',
+            'phone_number' => '09' . fake()->unique()->numerify('#########'),
+            'password' => 'password123',
+            'is_active' => true,
+        ]);
+
+        $user->roles()->attach(
+            Role::where('name', 'admin')->first()
+        );
+
+        return $user;
+    }
+
+    // ایجاد دسته بندی
     private function createCategory(): Category
     {
         return Category::create([
@@ -20,19 +71,74 @@ class ProductTest extends TestCase
         ]);
     }
 
-    // تست ثبت محصول
-    public function test_product_can_be_created(): void
+    // ایجاد محصول
+    private function createProduct(): Product
     {
-        $category = $this->createCategory();
-
-        $response = $this->postJson('/api/products', [
+        return Product::create([
             'pro_name' => 'لپ تاپ ایسوس',
-            'description' => 'لپ تاپ مناسب کارهای روزمره',
+            'description' => 'توضیحات محصول',
             'price' => 45000000,
             'count' => 10,
             'is_active' => true,
-            'categories' => [$category->id],
         ]);
+    }
+
+    // مهمان می‌تواند محصولات را ببیند
+    public function test_guest_can_list_products(): void
+    {
+        $product = $this->createProduct();
+
+        $response = $this->getJson('/api/products');
+
+        $response->assertOk()
+            ->assertJsonFragment([
+                'pro_name' => $product->pro_name,
+            ]);
+    }
+
+    // مهمان می‌تواند یک محصول را ببیند
+    public function test_guest_can_show_product(): void
+    {
+        $product = $this->createProduct();
+
+        $response = $this->getJson("/api/products/{$product->id}");
+
+        $response->assertOk()
+            ->assertJsonFragment([
+                'pro_name' => $product->pro_name,
+            ]);
+    }
+
+    // مشتری می‌تواند محصولات را ببیند
+    public function test_customer_can_list_products(): void
+    {
+        $user = $this->createCustomer();
+        $product = $this->createProduct();
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->getJson('/api/products');
+
+        $response->assertOk()
+            ->assertJsonFragment([
+                'pro_name' => $product->pro_name,
+            ]);
+    }
+
+    // مدیر می‌تواند محصول ثبت کند
+    public function test_admin_can_create_product(): void
+    {
+        $admin = $this->createAdmin();
+        $category = $this->createCategory();
+
+        $response = $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/admin/products', [
+                'pro_name' => 'لپ تاپ ایسوس',
+                'description' => 'لپ تاپ مناسب کارهای روزمره',
+                'price' => 45000000,
+                'count' => 10,
+                'is_active' => true,
+                'categories' => [$category->id],
+            ]);
 
         $response->assertCreated();
 
@@ -47,35 +153,27 @@ class ProductTest extends TestCase
         ]);
     }
 
-    // تست نمایش محصولات
-    public function test_products_can_be_listed(): void
+    // مشتری نمی‌تواند محصول ثبت کند
+    public function test_customer_cannot_create_product(): void
     {
-        $category = $this->createCategory();
+        $user = $this->createCustomer();
 
-        $product = Product::create([
-            'pro_name' => 'لپ تاپ ایسوس',
-            'description' => 'توضیحات محصول',
-            'price' => 45000000,
-            'count' => 10,
-            'is_active' => true,
-        ]);
-
-        $product->categories()->attach($category->id);
-
-        $response = $this->getJson('/api/products');
-
-        $response->assertOk()
-            ->assertJsonFragment([
+        $response = $this->actingAs($user, 'sanctum')
+            ->postJson('/api/admin/products', [
                 'pro_name' => 'لپ تاپ ایسوس',
+                'description' => 'توضیحات محصول',
+                'price' => 45000000,
+                'count' => 10,
+                'is_active' => true,
             ]);
+
+        $response->assertForbidden();
     }
 
-    // تست نمایش یک محصول
-    public function test_product_can_be_shown(): void
+    // مهمان نمی‌تواند محصول ثبت کند
+    public function test_guest_cannot_create_product(): void
     {
-        $category = $this->createCategory();
-
-        $product = Product::create([
+        $response = $this->postJson('/api/admin/products', [
             'pro_name' => 'لپ تاپ ایسوس',
             'description' => 'توضیحات محصول',
             'price' => 45000000,
@@ -83,42 +181,25 @@ class ProductTest extends TestCase
             'is_active' => true,
         ]);
 
-        $product->categories()->attach($category->id);
-
-        $response = $this->getJson(
-            "/api/products/{$product->id}"
-        );
-
-        $response->assertOk()
-            ->assertJsonFragment([
-                'pro_name' => 'لپ تاپ ایسوس',
-            ]);
+        $response->assertUnauthorized();
     }
 
-    // تست ویرایش محصول
-    public function test_product_can_be_updated(): void
+    // مدیر می‌تواند محصول را ویرایش کند
+    public function test_admin_can_update_product(): void
     {
+        $admin = $this->createAdmin();
+        $product = $this->createProduct();
         $category = $this->createCategory();
 
-        $product = Product::create([
-            'pro_name' => 'لپ تاپ ایسوس',
-            'description' => 'توضیحات محصول',
-            'price' => 45000000,
-            'count' => 10,
-            'is_active' => true,
-        ]);
-
-        $response = $this->putJson(
-            "/api/products/{$product->id}",
-            [
+        $response = $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/admin/products/{$product->id}", [
                 'pro_name' => 'لپ تاپ دل',
                 'description' => 'توضیحات جدید',
                 'price' => 50000000,
                 'count' => 5,
                 'is_active' => true,
                 'categories' => [$category->id],
-            ]
-        );
+            ]);
 
         $response->assertOk();
 
@@ -129,20 +210,34 @@ class ProductTest extends TestCase
         ]);
     }
 
-    // تست حذف محصول
-    public function test_product_can_be_deleted(): void
+    // مشتری نمی‌تواند محصول را ویرایش کند
+    public function test_customer_cannot_update_product(): void
     {
-        $product = Product::create([
-            'pro_name' => 'لپ تاپ ایسوس',
-            'description' => 'توضیحات محصول',
-            'price' => 45000000,
-            'count' => 10,
-            'is_active' => true,
-        ]);
+        $user = $this->createCustomer();
+        $product = $this->createProduct();
 
-        $response = $this->deleteJson(
-            "/api/products/{$product->id}"
-        );
+        $response = $this->actingAs($user, 'sanctum')
+            ->putJson("/api/admin/products/{$product->id}", [
+                'pro_name' => 'لپ تاپ دل',
+                'price' => 50000000,
+            ]);
+
+        $response->assertForbidden();
+
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'pro_name' => 'لپ تاپ ایسوس',
+        ]);
+    }
+
+    // مدیر می‌تواند محصول را حذف کند
+    public function test_admin_can_delete_product(): void
+    {
+        $admin = $this->createAdmin();
+        $product = $this->createProduct();
+
+        $response = $this->actingAs($admin, 'sanctum')
+            ->deleteJson("/api/admin/products/{$product->id}");
 
         $response->assertOk();
 
@@ -151,19 +246,37 @@ class ProductTest extends TestCase
         ]);
     }
 
-    // تست اعتبارسنجی قیمت منفی
+    // مشتری نمی‌تواند محصول را حذف کند
+    public function test_customer_cannot_delete_product(): void
+    {
+        $user = $this->createCustomer();
+        $product = $this->createProduct();
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->deleteJson("/api/admin/products/{$product->id}");
+
+        $response->assertForbidden();
+
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+        ]);
+    }
+
+    // اعتبارسنجی قیمت منفی
     public function test_product_price_must_not_be_negative(): void
     {
+        $admin = $this->createAdmin();
         $category = $this->createCategory();
 
-        $response = $this->postJson('/api/products', [
-            'pro_name' => 'لپ تاپ ایسوس',
-            'description' => 'توضیحات محصول',
-            'price' => -1000,
-            'count' => 10,
-            'is_active' => true,
-            'categories' => [$category->id],
-        ]);
+        $response = $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/admin/products', [
+                'pro_name' => 'لپ تاپ ایسوس',
+                'description' => 'توضیحات محصول',
+                'price' => -1000,
+                'count' => 10,
+                'is_active' => true,
+                'categories' => [$category->id],
+            ]);
 
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['price']);

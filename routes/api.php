@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Http\Request;
@@ -8,21 +9,25 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\OrderItemController;
+use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\UserAuthController;
+
 
 // مسیرهای عمومی
 Route::post('/register', [UserAuthController::class, 'register']);
 Route::post('/login', [UserAuthController::class, 'login']);
 
+// مشاهده دسته‌بندی‌ها و محصولات برای همه
 Route::apiResource('categories', CategoryController::class)
+    ->only(['index', 'show']);
+
+Route::apiResource('products', ProductController::class)
     ->only(['index', 'show']);
 
 
 // مسیرهای کاربران احراز هویت شده
 Route::middleware('auth:sanctum')->group(function () {
-
     Route::get('/profile', [UserAuthController::class, 'profile']);
-
     Route::post('/logout', [UserAuthController::class, 'logout']);
 });
 
@@ -30,16 +35,19 @@ Route::middleware('auth:sanctum')->group(function () {
 // مسیرهای مشتری
 Route::middleware(['auth:sanctum', 'role:customer'])->group(function () {
 
-    Route::get('/orders', [OrderController::class, 'index']);
+    // سفارش‌های مشتری
+    Route::apiResource('orders', OrderController::class)
+        ->only(['index', 'store', 'show', 'destroy']);
 
-    Route::get('/orders/{order}', [OrderController::class, 'show']);
-
-    Route::post(
-        '/orders/{order}/order-items',
-        [OrderItemController::class, 'store']
+    // اقلام سفارش مشتری
+    Route::get('/order-items', [OrderItemController::class, 'index']);
+    Route::get('/order-items/{orderItem}', [OrderItemController::class, 'show']);
+    Route::post('/orders/{order}/order-items', [OrderItemController::class, 'store']);
+    Route::delete('/order-items/{orderItem}', [OrderItemController::class, 'destroy']);
+    Route::put(
+        '/order-items/{orderItem}',
+        [OrderItemController::class, 'update']
     );
-
-    Route::apiResource('order-items', OrderItemController::class);
 });
 
 
@@ -52,13 +60,36 @@ Route::middleware(['auth:sanctum', 'role:admin'])
             return $request->user()->load('roles');
         });
 
+        // مدیریت کاربران
         Route::apiResource('users', UserController::class);
 
+        // مدیریت دسته‌بندی‌ها
         Route::apiResource('categories', CategoryController::class)
             ->except(['index', 'show']);
 
-        Route::apiResource('products', ProductController::class);
+        // مدیریت محصولات
+        Route::apiResource('products', ProductController::class)
+            ->only(['store', 'update', 'destroy']);
 
-        Route::apiResource('orders', OrderController::class);
+        // مدیریت تمام سفارش‌ها
+        Route::apiResource('orders', OrderController::class)
+            ->only(['index', 'store', 'show', 'destroy']);
+        Route::put('/orders/{order}', [OrderController::class, 'update']);
+
+        // مدیریت اقلام تمام سفارش‌ها
+        Route::get('/order-items', [OrderItemController::class, 'index']);
+        Route::get('/order-items/{orderItem}', [OrderItemController::class, 'show']);
+        Route::post('/orders/{order}/order-items', [OrderItemController::class, 'store']);
+        Route::delete('/order-items/{orderItem}', [OrderItemController::class, 'destroy']);
+        Route::put(
+            '/order-items/{orderItem}',
+            [OrderItemController::class, 'update']
+        );
+
+    //تراکنش ها
+    Route::get('/transactions', [TransactionController::class, 'index']);
+
+    Route::get('/transactions/{transaction}', [TransactionController::class, 'show']);
+
+    Route::put('/transactions/{transaction}', [TransactionController::class, 'update']);
     });
-
